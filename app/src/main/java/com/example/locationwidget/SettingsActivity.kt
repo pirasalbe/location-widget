@@ -51,11 +51,13 @@ class SettingsActivity : AppCompatActivity() {
 
     private var earth = false
     private var style = MapStyle.VOYAGER
+    private var mapTheme = MapTheme.AUTO
     private var cartoKey = ""
     private var maptilerKey = ""
     private var syncingKey = false
     private var zoom = 1.6f
     private var tilt = 15f
+    private var spin = 0f
     private var clouds = true
     private var refreshMin = 60
 
@@ -83,13 +85,13 @@ class SettingsActivity : AppCompatActivity() {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
         val s = Prefs.load(this)
-        earth = s.earth; style = s.style; zoom = s.zoom
-        tilt = s.tilt; clouds = s.clouds; refreshMin = s.refreshMin
+        earth = s.earth; style = s.style; mapTheme = s.mapTheme; zoom = s.zoom
+        tilt = s.tilt; spin = s.spin; clouds = s.clouds; refreshMin = s.refreshMin
         cartoKey = s.cartoKey; maptilerKey = s.maptilerKey
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(32))
+            setPadding(dp(20), dp(16), dp(20), 0)
         }
         fun title(t: String, big: Boolean = false) = TextView(this).apply {
             text = t
@@ -102,14 +104,14 @@ class SettingsActivity : AppCompatActivity() {
             alpha = 0.72f
         }
 
-        root.addView(title("Location Widget", true))
-        root.addView(body("Pick a look, tune it, and check the preview before you apply."))
-
+        // Keep the live preview pinned to the top third; only the settings scroll below it.
+        val previewPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        previewPane.addView(title("Location Widget", true))
         previewLabel = TextView(this).apply {
             setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
-            setPadding(0, dp(18), 0, dp(6))
+            setPadding(0, dp(8), 0, dp(6))
         }
-        root.addView(previewLabel)
+        previewPane.addView(previewLabel)
         val previewCard = MaterialCardView(this).apply {
             radius = dp(24).toFloat()
             cardElevation = dp(2).toFloat()
@@ -119,13 +121,24 @@ class SettingsActivity : AppCompatActivity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Widget preview"
         }
-        previewCard.addView(previewImg, LinearLayout.LayoutParams(-1, dp(190)))
-        root.addView(previewCard, LinearLayout.LayoutParams(-1, -2))
+        previewCard.addView(previewImg, LinearLayout.LayoutParams(-1, -1))
+        previewPane.addView(previewCard, LinearLayout.LayoutParams(-1, 0, 1f))
         val hasLocation = Prefs.sp(this).getString("lat", null) != null
-        root.addView(body(if (hasLocation) "Preview uses your last known location."
+        previewPane.addView(body(if (hasLocation) "Preview uses your last known location."
             else "Preview uses a sample location until a location is available.").apply { setPadding(0, dp(6), 0, 0) })
+        val screenH = resources.displayMetrics.heightPixels / d
+        root.addView(previewPane, LinearLayout.LayoutParams(-1, (screenH / 3).toInt()))
 
-        root.addView(title("Mode"))
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val settingsRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(32))
+        }
+        scroll.addView(settingsRoot)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        settingsRoot.addView(body("Pick a look, tune it, and check the preview before you apply."))
+        settingsRoot.addView(title("Mode"))
         modeGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
@@ -136,7 +149,7 @@ class SettingsActivity : AppCompatActivity() {
         bMap = tb("Map"); bEarth = tb("Earth")
         modeGroup.addView(bMap); modeGroup.addView(bEarth)
         modeGroup.check(if (earth) bEarth.id else bMap.id)
-        root.addView(modeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        settingsRoot.addView(modeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         mapSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         mapSection.addView(title("Map style"))
@@ -151,6 +164,31 @@ class SettingsActivity : AppCompatActivity() {
         }
         styleGroup.check(1000 + style.ordinal)
         mapSection.addView(styleGroup)
+
+        mapSection.addView(title("Widget theme"))
+        mapSection.addView(body("Choose a light or dark overlay for the widget. “Match style” follows the selected map.")
+            .apply { setPadding(0, 0, 0, dp(4)) })
+        val themeGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        val themeAuto = tb("Match style"); val themeLight = tb("Light"); val themeDark = tb("Dark")
+        themeGroup.addView(themeAuto); themeGroup.addView(themeLight); themeGroup.addView(themeDark)
+        themeGroup.check(when (mapTheme) {
+            MapTheme.AUTO -> themeAuto.id
+            MapTheme.LIGHT -> themeLight.id
+            MapTheme.DARK -> themeDark.id
+        })
+        mapSection.addView(themeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        themeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            mapTheme = when (checkedId) {
+                themeLight.id -> MapTheme.LIGHT
+                themeDark.id -> MapTheme.DARK
+                else -> MapTheme.AUTO
+            }
+            schedulePreview()
+        }
 
         keySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keySection.addView(title("API key"))
@@ -170,34 +208,37 @@ class SettingsActivity : AppCompatActivity() {
         keyButton = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply { text = "Get a free API key" }
         keySection.addView(keyButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         mapSection.addView(keySection)
-        root.addView(mapSection)
+        settingsRoot.addView(mapSection)
 
         earthSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         earthSection.addView(QuantityRow(this, "Zoom", 1f, 3f, 0.1f, zoom, "×",
             format = { String.format(Locale.US, "%.1f", it) },
             onChanged = { zoom = it; schedulePreview() }))
-        earthSection.addView(QuantityRow(this, "Angle", 0f, 50f, 1f, tilt, "°",
+        earthSection.addView(QuantityRow(this, "Tilt (up / down)", 0f, 50f, 1f, tilt, "°",
             format = { it.roundToInt().toString() },
             onChanged = { tilt = it; schedulePreview() }))
+        earthSection.addView(QuantityRow(this, "Rotate (left / right)", -70f, 70f, 1f, spin, "°",
+            format = { it.roundToInt().toString() },
+            onChanged = { spin = it; schedulePreview() }))
         cloudsSwitch = MaterialSwitch(this).apply {
             text = "Show clouds / weather imagery"
             isChecked = clouds
         }
         earthSection.addView(cloudsSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        root.addView(earthSection)
+        settingsRoot.addView(earthSection)
 
-        root.addView(QuantityRow(this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(),
+        settingsRoot.addView(QuantityRow(this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(),
             Prefs.REFRESH_MAX.toFloat(), Prefs.REFRESH_STEP.toFloat(), refreshMin.toFloat(), "min",
             format = { it.roundToInt().toString() },
             onChanged = { refreshMin = it.roundToInt() }))
-        root.addView(body("Longer intervals use less battery. Updates only run with network and when the battery isn't low.")
+        settingsRoot.addView(body("Longer intervals use less battery. Updates only run with network and when the battery isn't low.")
             .apply { setPadding(0, dp(4), 0, 0) })
 
         val perm = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Grant location access (incl. background)"
             setOnClickListener { fg.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
         }
-        root.addView(perm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        settingsRoot.addView(perm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
         val apply = MaterialButton(this).apply {
             text = "Apply"
             setOnClickListener {
@@ -213,8 +254,8 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_SHORT).show()
             }
         }
-        root.addView(apply, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        root.addView(TextView(this).apply {
+        settingsRoot.addView(apply, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        settingsRoot.addView(TextView(this).apply {
             text = "Version ${appVersion()}"
             setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
             alpha = 0.6f
@@ -222,7 +263,7 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(0, dp(24), 0, 0)
         }, LinearLayout.LayoutParams(-1, -2))
 
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
+        setContentView(root)
 
         modeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isChecked) {
@@ -264,7 +305,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun currentSettings() = Settings(
-        earth, style, zoom, tilt, clouds, refreshMin, cartoKey.trim(), maptilerKey.trim(),
+        earth = earth, style = style, mapTheme = mapTheme, zoom = zoom, tilt = tilt,
+        spin = spin, clouds = clouds, refreshMin = refreshMin,
+        cartoKey = cartoKey.trim(), maptilerKey = maptilerKey.trim(),
     )
 
     private fun keyFor(provider: KeyProvider?) = when (provider) {
@@ -308,14 +351,21 @@ class SettingsActivity : AppCompatActivity() {
         previewLabel.text = if (earth) buildString {
             append("Earth · zoom ")
             append(String.format(Locale.US, "%.1f", zoom))
-            append("× · angle ")
+            append("× · tilt ")
             append(tilt.roundToInt())
+            append("° · rotate ")
+            append(spin.roundToInt())
             append("°")
             if (clouds) append(" · clouds")
         } else {
             val provider = style.keyProvider
             val keyNeeded = provider != null && keyFor(provider).isBlank()
-            "Map · ${style.label}" + if (keyNeeded) " · key needed" else ""
+            val theme = when (mapTheme) {
+                MapTheme.AUTO -> ""
+                MapTheme.LIGHT -> " · light"
+                MapTheme.DARK -> " · dark"
+            }
+            "Map · ${style.label}$theme" + if (keyNeeded) " · key needed" else ""
         }
     }
 

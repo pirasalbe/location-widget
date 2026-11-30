@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 // Hard-code the major/minor version; CI fills the patch from the workflow run number.
@@ -7,10 +9,19 @@ val appPatch = (System.getenv("GITHUB_RUN_NUMBER")
     ?: project.findProperty("buildNumber")?.toString()
     ?: "0").toIntOrNull() ?: 0
 
-val signingKeyFile = System.getenv("SIGNING_KEY_FILE")
-val signingStorePassword = System.getenv("SIGNING_STORE_PASSWORD")
-val signingKeyAlias = System.getenv("SIGNING_KEY_ALIAS")
-val signingKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+// Local signing values live in gitignored keys/keystore.properties; CI uses environment variables.
+val signingProps = Properties().apply {
+    val f = rootProject.file("keys/keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, key: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(key)?.takeIf { it.isNotBlank() }
+
+val signingKeyFile = signingValue("SIGNING_KEY_FILE", "storeFile")
+val signingStorePassword = signingValue("SIGNING_STORE_PASSWORD", "storePassword")
+val signingKeyAlias = signingValue("SIGNING_KEY_ALIAS", "keyAlias")
+val signingKeyPassword = signingValue("SIGNING_KEY_PASSWORD", "keyPassword")
+val signingStoreFile = signingKeyFile?.let { rootProject.file(it) }
 val signingValues = listOf(signingKeyFile, signingStorePassword, signingKeyAlias, signingKeyPassword)
 val hasSigning = signingValues.all { !it.isNullOrBlank() }
 require(signingValues.none { !it.isNullOrBlank() } || hasSigning) {
@@ -30,7 +41,7 @@ android {
     signingConfigs {
         if (hasSigning) {
             create("release") {
-                storeFile = file(signingKeyFile!!)
+                storeFile = signingStoreFile
                 storePassword = signingStorePassword
                 this.keyAlias = signingKeyAlias
                 this.keyPassword = signingKeyPassword

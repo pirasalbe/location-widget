@@ -29,6 +29,13 @@ enum class KeyProvider(
     ),
 }
 
+/** Widget chrome theme for map mode. AUTO follows the selected map style. */
+enum class MapTheme(val label: String) {
+    AUTO("Match style"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
 enum class MapStyle(
     val label: String,
     val url: String,
@@ -73,8 +80,9 @@ enum class MapStyle(
 }
 
 data class Settings(
-    val earth: Boolean, val style: MapStyle, val zoom: Float,
-    val tilt: Float, val clouds: Boolean, val refreshMin: Int,
+    val earth: Boolean, val style: MapStyle, val mapTheme: MapTheme,
+    val zoom: Float, val tilt: Float, val spin: Float,
+    val clouds: Boolean, val refreshMin: Int,
     val cartoKey: String = "", val maptilerKey: String = "",
 ) {
     fun key(provider: KeyProvider?): String = when (provider) {
@@ -94,17 +102,23 @@ object Prefs {
         // Older builds stored a single "apiKey" (used for MapTiler).
         val legacyKey = p.getString("apiKey", "") ?: ""
         return Settings(
-            p.getBoolean("earth", false),
-            MapStyle.entries[p.getInt("style", 0).coerceIn(0, MapStyle.entries.size - 1)],
-            p.getFloat("zoom", 1.6f).coerceIn(1f, 3f), p.getFloat("tilt", 15f).coerceIn(0f, 50f),
-            p.getBoolean("clouds", true), p.getInt("refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
-            p.getString("cartoKey", "") ?: "",
-            p.getString("maptilerKey", legacyKey) ?: "",
+            earth = p.getBoolean("earth", false),
+            style = MapStyle.entries[p.getInt("style", 0).coerceIn(0, MapStyle.entries.size - 1)],
+            mapTheme = MapTheme.entries[p.getInt("mapTheme", 0).coerceIn(0, MapTheme.entries.size - 1)],
+            zoom = p.getFloat("zoom", 1.6f).coerceIn(1f, 3f),
+            tilt = p.getFloat("tilt", 15f).coerceIn(0f, 50f),
+            spin = p.getFloat("spin", 0f).coerceIn(-70f, 70f),
+            clouds = p.getBoolean("clouds", true),
+            refreshMin = p.getInt("refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
+            cartoKey = p.getString("cartoKey", "") ?: "",
+            maptilerKey = p.getString("maptilerKey", legacyKey) ?: "",
         )
     }
     fun save(c: Context, s: Settings) = sp(c).edit()
-        .putBoolean("earth", s.earth).putInt("style", s.style.ordinal).putFloat("zoom", s.zoom)
-        .putFloat("tilt", s.tilt).putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
+        .putBoolean("earth", s.earth).putInt("style", s.style.ordinal)
+        .putInt("mapTheme", s.mapTheme.ordinal).putFloat("zoom", s.zoom)
+        .putFloat("tilt", s.tilt).putFloat("spin", s.spin)
+        .putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
         .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
         .remove("apiKey").apply()
 }

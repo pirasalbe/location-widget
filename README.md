@@ -17,7 +17,10 @@ A resizable Material You home-screen widget that shows your current location, as
 - Launcher icon (adaptive + themed/monochrome) and a widget-picker preview.
 - Map: Voyager (Google-like), Light, Dark, Dusk + Sand (duotone, "aesthetic"), Terrain, Satellite, plus MapTiler Streets / Outdoor / Watercolor (API key).
 - Earth: software-rendered orthographic globe from NASA GIBS imagery, atmosphere glow, zoom + angle sliders, real daily satellite cloud imagery (toggle).
-- Settings: only the controls for the selected mode are shown, every change updates a live preview, and quantity controls have a numeric field next to the slider (type a value or drag — both stay in sync).
+- Settings: only the controls for the selected mode are shown, every change updates a live preview, and quantity controls have a numeric field next to the slider (type a value or drag — both stay in sync). The live preview stays pinned to the top third of the screen while the settings scroll below it.
+- Map widget theme: **Match style / Light / Dark** overlay for map mode.
+- Earth angles: adjust **tilt (up/down)** and **rotate (left/right)** while keeping your location centred.
+- Widget interaction: tap to refresh, double-tap to open settings (see [Widget interaction](#widget-interaction)).
 - API keys: CARTO and MapTiler styles show a key input with provider-specific instructions and a link to get a key. Each provider's key is stored locally and kept separate.
 - Size classes: 1x1 pin only, zoomed out; 2x2 + place name; 3x3 + coordinates; 4x4 + last-updated and style.
 - Battery: WorkManager (15 min to 6 h, default 1 h), network required, skipped when battery low, balanced-power location, aggressive disk caching of tiles/imagery, no polling on resize.
@@ -41,6 +44,12 @@ CARTO's raster basemaps now require a key (since 25 September 2026), and the Map
 | MapTiler | <https://cloud.maptiler.com/account/keys/> | Free tier. Guide: <https://docs.maptiler.com/guides/developer/credentials/api-key/> |
 
 Select a style that needs a key, paste the key into the **API key** field, then tap **Apply**. The preview shows `key needed` until a key is present.
+
+## Widget interaction
+
+- **Tap once** on the widget to refresh it (fresh location + imagery).
+- **Tap twice quickly** to open settings.
+- Long-press is handled by the launcher itself (usually widget move/resize/remove), so the app cannot reliably use it for its own action; double-tap is the supported “open settings” gesture.
 
 ## Versioning
 
@@ -82,9 +91,9 @@ GitHub Actions does **not** sign with a stable key by default. Debug APKs built 
 
 4. The workflow checks for all four secrets on every run. If they are present it builds and publishes a signed `assembleRelease` APK; otherwise it falls back to `assembleDebug`. No workflow changes are needed after adding the secrets.
 
-For local release builds, set `SIGNING_KEY_FILE` (path to the `.jks`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` in the environment, then run `gradle assembleRelease`. Set either all four or none — Gradle rejects a partial configuration. See the [Android app-signing guide](https://developer.android.com/studio/publish/app-signing) for background.
+For local release builds, set `SIGNING_KEY_FILE` (path to the `.jks`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` in the environment, then run `gradle assembleRelease`. Set either all four or none — Gradle rejects a partial configuration. Alternatively, create a gitignored `keys/keystore.properties` with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`; environment variables take precedence. See the [Android app-signing guide](https://developer.android.com/studio/publish/app-signing) for background.
 
 ## Notes
 
 - Map tiles come from CARTO, OpenTopoMap, Esri and MapTiler; check their usage terms before publishing the app.
-- Keystores and their passwords are gitignored (`*.jks`, `*.keystore`, `*.b64`, `keystore.properties`). Never commit them.
+- Keystores and their passwords are gitignored (`keys/`, `*.jks`, `*.keystore`, `*.b64`, `keystore.properties`). Never commit them.

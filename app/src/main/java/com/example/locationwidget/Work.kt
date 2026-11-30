@@ -3,12 +3,14 @@ package com.example.locationwidget
 import android.Manifest
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
+import android.os.SystemClock
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.work.*
@@ -17,6 +19,9 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.Tasks
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+const val ACTION_WIDGET_TAP = "com.example.locationwidget.WIDGET_TAP"
+private const val DOUBLE_TAP_MS = 400L
 
 data class Fix(val lat: Double, val lon: Double, val name: String, val time: Long)
 
@@ -79,7 +84,8 @@ class RenderWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
         if (ids.isEmpty()) return Result.success()
         val s = Prefs.load(c)
         val f = Loc.get(c, inputData.getBoolean("fresh", true)) ?: return Result.success()
-        val pi = PendingIntent.getActivity(c, 0, Intent(c, SettingsActivity::class.java),
+        val tap = PendingIntent.getBroadcast(c, 1,
+            Intent(c, WidgetTapReceiver::class.java).setAction(ACTION_WIDGET_TAP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         for (id in ids) {
             val o = m.getAppWidgetOptions(id)
@@ -87,9 +93,27 @@ class RenderWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
             val rv = RemoteViews(c.packageName, R.layout.widget)
             rv.setImageViewBitmap(R.id.img, Render.draw(c, s, f, w, h))
-            rv.setOnClickPendingIntent(R.id.img, pi)
+            rv.setOnClickPendingIntent(R.id.img, tap)
             m.updateAppWidget(id, rv)
         }
         return Result.success()
+    }
+}
+
+/** Single tap refreshes; a second tap within [DOUBLE_TAP_MS] opens settings instead. */
+class WidgetTapReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        if (intent.action != ACTION_WIDGET_TAP) return
+        val sp = Prefs.sp(c)
+        val now = SystemClock.elapsedRealtime()
+        val last = sp.getLong("lastWidgetTap", 0L)
+        val isDouble = last != 0L && now - last in 0..DOUBLE_TAP_MS
+        sp.edit().putLong("lastWidgetTap", if (isDouble) 0L else now).apply()
+        if (isDouble) {
+            c.startActivity(Intent(c, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        } else {
+            Scheduler.renderNow(c, true)
+        }
     }
 }

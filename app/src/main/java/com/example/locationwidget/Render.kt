@@ -25,18 +25,24 @@ object Render {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val cls = sizeClass(wDp, hDp)
-        val dark = if (s.earth) Globe.draw(c, cv, w, h, s, f) else MapTiles.draw(c, cv, w, h, s, f, cls, u)
+        val dark = if (s.earth) true else when (s.mapTheme) {
+            MapTheme.AUTO -> s.style.dark
+            MapTheme.LIGHT -> false
+            MapTheme.DARK -> true
+        }
+        if (s.earth) Globe.draw(c, cv, w, h, s, f)
+        else MapTiles.draw(c, cv, w, h, s, f, cls, u, dark)
         Overlay.draw(cv, w, h, u, cls, f, dark, s)
         return bmp
     }
 }
 
 object MapTiles {
-    fun draw(c: Context, cv: Canvas, w: Int, h: Int, s: Settings, f: Fix, cls: Int, u: Float): Boolean {
+    fun draw(c: Context, cv: Canvas, w: Int, h: Int, s: Settings, f: Fix, cls: Int, u: Float, dark: Boolean): Boolean {
         val st = s.style
         val path = Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 28 * u, 28 * u, Path.Direction.CW) }
         cv.clipPath(path)
-        cv.drawColor(if (st.dark) 0xFF202124.toInt() else 0xFFE8EAED.toInt())
+        cv.drawColor(if (dark) 0xFF202124.toInt() else 0xFFE8EAED.toInt())
         val z = when (cls) { 1 -> 12; 2 -> 14; else -> 15 }
         val n = (1 shl z).toDouble()
         val sn = sin(Math.toRadians(f.lat)).coerceIn(-0.9999, 0.9999)
@@ -72,7 +78,7 @@ object MapTiles {
             cv.drawBitmap(b, null, RectF(l, t, l + tp, t + tp), paint)
         }
         pool.shutdown()
-        return st.dark
+        return dark
     }
 }
 
@@ -94,11 +100,16 @@ object Globe {
         // Daily true-colour satellite composite includes real clouds; black swath gaps fall back to the base map.
         val cloud = if (s.clouds) tex(c, WMS + "MODIS_Terra_CorrectedReflectance_TrueColor&TIME=$day", 6L * 3600 * 1000) else null
         val R = minOf(w, h) / 2f * s.zoom * 0.92f
-        val lam0 = Math.toRadians(f.lon)
+        val spin = Math.toRadians(s.spin.toDouble())
+        val lam0 = Math.toRadians(f.lon) - spin
         val phi = Math.toRadians(f.lat)
         val phi0 = Math.toRadians((f.lat - s.tilt).coerceIn(-89.0, 89.0))
         val sP = sin(phi0).toFloat(); val cP = cos(phi0).toFloat()
-        val cx = w / 2f; val cy = h / 2f + R * sin(phi - phi0).toFloat() // keeps the pin at the widget centre
+        // Offset the projection so the location stays centred while the globe is viewed from the side.
+        val nxPin = cos(phi) * sin(spin)
+        val nyPin = cos(phi0) * sin(phi) - sin(phi0) * cos(phi) * cos(spin)
+        val cx = w / 2f - R * nxPin.toFloat()
+        val cy = h / 2f + R * nyPin.toFloat()
         val out = IntArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             val nx = (x - cx) / R; val ny = (cy - y) / R
