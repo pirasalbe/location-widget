@@ -6,6 +6,11 @@ import android.content.Context
 import android.os.Bundle
 
 class LocationWidget : AppWidgetProvider() {
+    override fun onReceive(c: Context, intent: android.content.Intent) {
+        if (intent.action == android.content.Intent.ACTION_CONFIGURATION_CHANGED) Scheduler.renderNow(c, false)
+        else super.onReceive(c, intent)
+    }
+
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
         Scheduler.renderNow(c, false); Scheduler.schedule(c)
     }

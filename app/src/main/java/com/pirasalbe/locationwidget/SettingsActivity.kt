@@ -53,6 +53,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private var earth = false
     private var style = MapStyle.VOYAGER
+    private var styleSelection = StyleSelection.MANUAL
+    private var lightStyle = MapStyle.LIGHT
+    private var darkStyle = MapStyle.DARK
     private var mapTheme = MapTheme.AUTO
     private var cartoKey = ""
     private var maptilerKey = ""
@@ -69,6 +72,12 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var bMap: MaterialButton
     private lateinit var bEarth: MaterialButton
     private lateinit var styleGroup: RadioGroup
+    private lateinit var lightStyleGroup: RadioGroup
+    private lateinit var darkStyleGroup: RadioGroup
+    private lateinit var styleModeGroup: MaterialButtonToggleGroup
+    private lateinit var manualStyleSection: LinearLayout
+    private lateinit var lightStyleSection: LinearLayout
+    private lateinit var darkStyleSection: LinearLayout
     private lateinit var mapSection: LinearLayout
     private lateinit var earthSection: LinearLayout
     private lateinit var keySection: LinearLayout
@@ -87,7 +96,8 @@ class SettingsActivity : AppCompatActivity() {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
         val s = Prefs.load(this)
-        earth = s.earth; style = s.style; mapTheme = s.mapTheme; zoom = s.zoom
+        earth = s.earth; style = s.style; styleSelection = s.styleSelection
+        lightStyle = s.lightStyle; darkStyle = s.darkStyle; mapTheme = s.mapTheme; zoom = s.zoom
         tilt = s.tilt; spin = s.spin; clouds = s.clouds; refreshMin = s.refreshMin
         cartoKey = s.cartoKey; maptilerKey = s.maptilerKey
 
@@ -107,13 +117,9 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // Keep the live preview pinned to the top third; only the settings scroll below it.
-        val previewPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        previewPane.addView(title("Location Widget", true))
-        previewLabel = TextView(this).apply {
-            setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
-            setPadding(0, dp(8), 0, dp(6))
-        }
-        previewPane.addView(previewLabel)
+        // The preview fills a fixed-height frame so labels/captions can never shrink it away.
+        val screenH = resources.displayMetrics.heightPixels / d
+        val previewFrame = FrameLayout(this).apply { setPadding(0, 0, 0, dp(8)) }
         val previewCard = MaterialCardView(this).apply {
             radius = dp(24).toFloat()
             cardElevation = dp(2).toFloat()
@@ -124,12 +130,8 @@ class SettingsActivity : AppCompatActivity() {
             contentDescription = "Widget preview"
         }
         previewCard.addView(previewImg, FrameLayout.LayoutParams(-1, -1))
-        previewPane.addView(previewCard, LinearLayout.LayoutParams(-1, 0, 1f))
-        val hasLocation = Prefs.sp(this).getString("lat", null) != null
-        previewPane.addView(body(if (hasLocation) "Preview uses your last known location."
-            else "Preview uses a sample location until a location is available.").apply { setPadding(0, dp(6), 0, 0) })
-        val screenH = resources.displayMetrics.heightPixels / d
-        root.addView(previewPane, LinearLayout.LayoutParams(-1, (screenH / 3).toInt()))
+        previewFrame.addView(previewCard, FrameLayout.LayoutParams(-1, -1))
+        root.addView(previewFrame, LinearLayout.LayoutParams(-1, (screenH / 3).toInt()))
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val settingsRoot = LinearLayout(this).apply {
@@ -139,6 +141,15 @@ class SettingsActivity : AppCompatActivity() {
         scroll.addView(settingsRoot)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        settingsRoot.addView(title("Location Widget", true))
+        previewLabel = TextView(this).apply {
+            setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        settingsRoot.addView(previewLabel)
+        val hasLocation = Prefs.sp(this).getString("lat", null) != null
+        settingsRoot.addView(body(if (hasLocation) "Preview uses your last known location."
+            else "Preview uses a sample location until a location is available.").apply { setPadding(0, dp(6), 0, 0) })
         settingsRoot.addView(body("Pick a look, tune it, and check the preview before you apply."))
         settingsRoot.addView(title("Mode"))
         modeGroup = MaterialButtonToggleGroup(this).apply {
@@ -157,15 +168,54 @@ class SettingsActivity : AppCompatActivity() {
         mapSection.addView(title("Map style"))
         mapSection.addView(body("Some styles need a free API key. The key field appears below the list when you select one.")
             .apply { setPadding(0, 0, 0, dp(4)) })
-        styleGroup = RadioGroup(this)
-        MapStyle.entries.forEach { st ->
-            styleGroup.addView(MaterialRadioButton(this).apply {
-                id = 1000 + st.ordinal
-                text = st.label
-            })
+        // Style mode: Manual always uses one style; Auto system switches light/dark style with Android system mode.
+        styleModeGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
         }
-        styleGroup.check(1000 + style.ordinal)
-        mapSection.addView(styleGroup)
+        val modeManual = tb("Manual"); val modeAuto = tb("Auto system")
+        styleModeGroup.addView(modeManual); styleModeGroup.addView(modeAuto)
+        styleModeGroup.check(if (styleSelection == StyleSelection.AUTO_SYSTEM) modeAuto.id else modeManual.id)
+        mapSection.addView(styleModeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        styleModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            styleSelection = if (checkedId == modeAuto.id) StyleSelection.AUTO_SYSTEM else StyleSelection.MANUAL
+            syncStyleMode(); syncKeySection(); schedulePreview()
+        }
+
+        fun styleRadios(baseId: Int) = RadioGroup(this).apply {
+            MapStyle.entries.forEach { st ->
+                addView(MaterialRadioButton(this@SettingsActivity).apply {
+                    id = baseId + st.ordinal
+                    text = st.label
+                })
+            }
+        }
+
+        manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        manualStyleSection.addView(styleRadios(1000).also {
+            styleGroup = it
+            it.check(1000 + style.ordinal)
+        })
+        mapSection.addView(manualStyleSection)
+
+        lightStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lightStyleSection.addView(title("Light style"))
+        lightStyleSection.addView(body("Used in Android light mode.").apply { setPadding(0, 0, 0, dp(4)) })
+        lightStyleSection.addView(styleRadios(2000).also {
+            lightStyleGroup = it
+            it.check(2000 + lightStyle.ordinal)
+        })
+        mapSection.addView(lightStyleSection)
+
+        darkStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        darkStyleSection.addView(title("Dark style"))
+        darkStyleSection.addView(body("Used in Android dark mode.").apply { setPadding(0, 0, 0, dp(4)) })
+        darkStyleSection.addView(styleRadios(3000).also {
+            darkStyleGroup = it
+            it.check(3000 + darkStyle.ordinal)
+        })
+        mapSection.addView(darkStyleSection)
 
         mapSection.addView(title("Widget theme"))
         mapSection.addView(body("Choose a light or dark overlay for the widget. “Match style” follows the selected map.")
@@ -247,11 +297,12 @@ class SettingsActivity : AppCompatActivity() {
                 val st = currentSettings()
                 Prefs.save(this@SettingsActivity, st)
                 Scheduler.schedule(this@SettingsActivity); Scheduler.renderNow(this@SettingsActivity, true)
-                val provider = st.style.keyProvider
+                val effective = st.effectiveStyle(this@SettingsActivity)
+                val provider = effective.keyProvider
                 val missingKey = !st.earth && provider != null && st.key(provider).isBlank()
                 val message = if (missingKey) {
                     keyBox.error = "Required for this style"
-                    "Saved. Add a ${provider!!.label} API key to load ${st.style.label}."
+                    "Saved. Add a ${provider!!.label} API key to load ${effective.label}."
                 } else "Applied"
                 Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_SHORT).show()
             }
@@ -280,10 +331,24 @@ class SettingsActivity : AppCompatActivity() {
                 syncKeySection(); schedulePreview()
             }
         }
+        lightStyleGroup.setOnCheckedChangeListener { _, id ->
+            val index = id - 2000
+            if (index in MapStyle.entries.indices) {
+                lightStyle = MapStyle.entries[index]
+                syncKeySection(); schedulePreview()
+            }
+        }
+        darkStyleGroup.setOnCheckedChangeListener { _, id ->
+            val index = id - 3000
+            if (index in MapStyle.entries.indices) {
+                darkStyle = MapStyle.entries[index]
+                syncKeySection(); schedulePreview()
+            }
+        }
         keyInput.doAfterTextChanged {
             if (syncingKey) return@doAfterTextChanged
             val value = it?.toString() ?: ""
-            when (style.keyProvider) {
+            when (effectiveStyle().keyProvider) {
                 KeyProvider.CARTO -> cartoKey = value
                 KeyProvider.MAPTILER -> maptilerKey = value
                 null -> {}
@@ -292,9 +357,9 @@ class SettingsActivity : AppCompatActivity() {
             schedulePreview()
         }
         cloudsSwitch.setOnCheckedChangeListener { _, checked -> clouds = checked; schedulePreview() }
-        keyButton.setOnClickListener { openUrl(style.keyProvider?.keyUrl) }
+        keyButton.setOnClickListener { openUrl(effectiveStyle().keyProvider?.keyUrl) }
 
-        syncSections(); syncKeySection()
+        syncSections(); syncStyleMode(); syncKeySection()
         updatePreviewLabel()
         previewImg.doOnLayout { schedulePreview() }
         previewImg.post { schedulePreview() }
@@ -308,10 +373,13 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun currentSettings() = Settings(
-        earth = earth, style = style, mapTheme = mapTheme, zoom = zoom, tilt = tilt,
-        spin = spin, clouds = clouds, refreshMin = refreshMin,
+        earth = earth, style = style, styleSelection = styleSelection,
+        lightStyle = lightStyle, darkStyle = darkStyle, mapTheme = mapTheme,
+        zoom = zoom, tilt = tilt, spin = spin, clouds = clouds, refreshMin = refreshMin,
         cartoKey = cartoKey.trim(), maptilerKey = maptilerKey.trim(),
     )
+
+    private fun effectiveStyle(): MapStyle = currentSettings().effectiveStyle(this)
 
     private fun keyFor(provider: KeyProvider?) = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -324,8 +392,15 @@ class SettingsActivity : AppCompatActivity() {
         earthSection.visibility = if (earth) View.VISIBLE else View.GONE
     }
 
+    private fun syncStyleMode() {
+        val auto = styleSelection == StyleSelection.AUTO_SYSTEM
+        manualStyleSection.visibility = if (auto) View.GONE else View.VISIBLE
+        lightStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
+        darkStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
+    }
+
     private fun syncKeySection() {
-        val provider = style.keyProvider
+        val provider = effectiveStyle().keyProvider
         keySection.visibility = if (provider == null) View.GONE else View.VISIBLE
         if (provider == null) return
         keyBox.hint = provider.hint
@@ -361,14 +436,16 @@ class SettingsActivity : AppCompatActivity() {
             append("°")
             if (clouds) append(" · clouds")
         } else {
-            val provider = style.keyProvider
+            val st = effectiveStyle()
+            val provider = st.keyProvider
             val keyNeeded = provider != null && keyFor(provider).isBlank()
+            val mode = if (styleSelection == StyleSelection.AUTO_SYSTEM) " · auto" else ""
             val theme = when (mapTheme) {
                 MapTheme.AUTO -> ""
                 MapTheme.LIGHT -> " · light"
                 MapTheme.DARK -> " · dark"
             }
-            "Map · ${style.label}$theme" + if (keyNeeded) " · key needed" else ""
+            "Map · ${st.label}$mode$theme" + if (keyNeeded) " · key needed" else ""
         }
     }
 

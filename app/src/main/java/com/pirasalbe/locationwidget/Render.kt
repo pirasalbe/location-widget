@@ -25,21 +25,21 @@ object Render {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val cls = sizeClass(wDp, hDp)
+        val st = s.effectiveStyle(c)
         val dark = if (s.earth) true else when (s.mapTheme) {
-            MapTheme.AUTO -> s.style.dark
+            MapTheme.AUTO -> st.dark
             MapTheme.LIGHT -> false
             MapTheme.DARK -> true
         }
         if (s.earth) Globe.draw(c, cv, w, h, s, f)
-        else MapTiles.draw(c, cv, w, h, s, f, cls, u, dark)
-        Overlay.draw(cv, w, h, u, cls, f, dark, s)
+        else MapTiles.draw(c, cv, w, h, s, f, st, cls, u, dark)
+        Overlay.draw(cv, w, h, u, cls, f, dark, s, st)
         return bmp
     }
 }
 
 object MapTiles {
-    fun draw(c: Context, cv: Canvas, w: Int, h: Int, s: Settings, f: Fix, cls: Int, u: Float, dark: Boolean): Boolean {
-        val st = s.style
+    fun draw(c: Context, cv: Canvas, w: Int, h: Int, s: Settings, f: Fix, st: MapStyle, cls: Int, u: Float, dark: Boolean): Boolean {
         val path = Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 28 * u, 28 * u, Path.Direction.CW) }
         cv.clipPath(path)
         cv.drawColor(if (dark) 0xFF202124.toInt() else 0xFFE8EAED.toInt())
@@ -141,7 +141,7 @@ object Globe {
 }
 
 object Overlay {
-    fun draw(cv: Canvas, w: Int, h: Int, u: Float, cls: Int, f: Fix, dark: Boolean, s: Settings) {
+    fun draw(cv: Canvas, w: Int, h: Int, u: Float, cls: Int, f: Fix, dark: Boolean, s: Settings, st: MapStyle) {
         val cx = w / 2f; val cy = h / 2f
         val r = (if (cls == 1) 6f else 8f) * u
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -149,18 +149,18 @@ object Overlay {
         p.color = (accent and 0xFFFFFF) or 0x44000000; cv.drawCircle(cx, cy, r * 2.6f, p)
         p.color = Color.WHITE; cv.drawCircle(cx, cy, r + 2 * u, p)
         p.color = accent; cv.drawCircle(cx, cy, r, p)
-        val provider = s.style.keyProvider
+        val provider = st.keyProvider
         val needsKey = !s.earth && provider != null && s.key(provider).isBlank()
         if (cls < 2 && !needsKey) return
 
         val lines = mutableListOf<String>()
         if (needsKey) {
-            lines += "Add ${s.style.keyProvider?.label ?: "an"} API key in settings"
+            lines += "Add ${st.keyProvider?.label ?: "an"} API key in settings"
         } else {
             if (f.name.isNotBlank()) lines += f.name
             if (cls >= 3) lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")
             if (cls >= 4) lines += "Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)) +
-                " · " + (if (s.earth) "Earth" else s.style.label)
+                " · " + (if (s.earth) "Earth" else st.label)
         }
         if (lines.isEmpty()) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)

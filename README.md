@@ -18,6 +18,7 @@ A resizable Material You home-screen widget that shows your current location, as
 - Map: Voyager (Google-like), Light, Dark, Dusk + Sand (duotone, "aesthetic"), Terrain, Satellite, plus MapTiler Streets / Outdoor / Watercolor (API key).
 - Earth: software-rendered orthographic globe from NASA GIBS imagery, atmosphere glow, zoom + angle sliders, real daily satellite cloud imagery (toggle).
 - Settings: only the controls for the selected mode are shown, every change updates a live preview, and quantity controls have a numeric field next to the slider (type a value or drag — both stay in sync). The live preview stays pinned to the top third of the screen while the settings scroll below it.
+- Map style mode: **Manual** (always use the selected style) or **Auto system** (separate **Light style** / **Dark style**, automatically follows Android system light/dark mode; widget re-renders on configuration changes).
 - Map widget theme: **Match style / Light / Dark** overlay for map mode.
 - Earth angles: adjust **tilt (up/down)** and **rotate (left/right)** while keeping your location centred.
 - Widget interaction: tap to refresh, double-tap to open settings (see [Widget interaction](#widget-interaction)).

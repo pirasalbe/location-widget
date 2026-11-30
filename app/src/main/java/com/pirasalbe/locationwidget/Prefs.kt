@@ -1,6 +1,7 @@
 package com.pirasalbe.locationwidget
 
 import android.content.Context
+import android.content.res.Configuration
 
 private const val C = "https://a.basemaps.cartocdn.com"
 
@@ -29,11 +30,17 @@ enum class KeyProvider(
     ),
 }
 
-/** Widget chrome theme for map mode. AUTO follows the selected map style. */
+/** Widget chrome theme for map mode. AUTO follows the effective map style. */
 enum class MapTheme(val label: String) {
     AUTO("Match style"),
     LIGHT("Light"),
     DARK("Dark"),
+}
+
+/** Manual = always use `style`. AUTO_SYSTEM = use `lightStyle`/`darkStyle` based on Android system mode. */
+enum class StyleSelection(val label: String) {
+    MANUAL("Manual"),
+    AUTO_SYSTEM("Auto system"),
 }
 
 enum class MapStyle(
@@ -80,7 +87,8 @@ enum class MapStyle(
 }
 
 data class Settings(
-    val earth: Boolean, val style: MapStyle, val mapTheme: MapTheme,
+    val earth: Boolean, val style: MapStyle, val styleSelection: StyleSelection,
+    val lightStyle: MapStyle, val darkStyle: MapStyle, val mapTheme: MapTheme,
     val zoom: Float, val tilt: Float, val spin: Float,
     val clouds: Boolean, val refreshMin: Int,
     val cartoKey: String = "", val maptilerKey: String = "",
@@ -90,6 +98,12 @@ data class Settings(
         KeyProvider.MAPTILER -> maptilerKey
         null -> ""
     }
+
+    /** Effective map style: manual always uses `style`; auto uses light/dark style based on system mode. */
+    fun effectiveStyle(c: Context): MapStyle = when (styleSelection) {
+        StyleSelection.MANUAL -> style
+        StyleSelection.AUTO_SYSTEM -> if (Prefs.isSystemDark(c)) darkStyle else lightStyle
+    }
 }
 
 object Prefs {
@@ -97,13 +111,21 @@ object Prefs {
     const val REFRESH_MAX = 360
     const val REFRESH_STEP = 15
     fun sp(c: Context) = c.getSharedPreferences("p", 0)
+
+    fun isSystemDark(c: Context): Boolean =
+        (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
     fun load(c: Context): Settings {
         val p = sp(c)
         // Older builds stored a single "apiKey" (used for MapTiler).
         val legacyKey = p.getString("apiKey", "") ?: ""
+        fun styleAt(key: String, def: Int) = MapStyle.entries[p.getInt(key, def).coerceIn(0, MapStyle.entries.size - 1)]
         return Settings(
             earth = p.getBoolean("earth", false),
-            style = MapStyle.entries[p.getInt("style", 0).coerceIn(0, MapStyle.entries.size - 1)],
+            style = styleAt("style", MapStyle.VOYAGER.ordinal),
+            styleSelection = StyleSelection.entries[p.getInt("styleSelection", 0).coerceIn(0, StyleSelection.entries.size - 1)],
+            lightStyle = styleAt("lightStyle", MapStyle.LIGHT.ordinal),
+            darkStyle = styleAt("darkStyle", MapStyle.DARK.ordinal),
             mapTheme = MapTheme.entries[p.getInt("mapTheme", 0).coerceIn(0, MapTheme.entries.size - 1)],
             zoom = p.getFloat("zoom", 1.6f).coerceIn(1f, 3f),
             tilt = p.getFloat("tilt", 15f).coerceIn(0f, 50f),
@@ -116,6 +138,8 @@ object Prefs {
     }
     fun save(c: Context, s: Settings) = sp(c).edit()
         .putBoolean("earth", s.earth).putInt("style", s.style.ordinal)
+        .putInt("styleSelection", s.styleSelection.ordinal)
+        .putInt("lightStyle", s.lightStyle.ordinal).putInt("darkStyle", s.darkStyle.ordinal)
         .putInt("mapTheme", s.mapTheme.ordinal).putFloat("zoom", s.zoom)
         .putFloat("tilt", s.tilt).putFloat("spin", s.spin)
         .putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
