@@ -45,11 +45,11 @@ object MapTiles {
         val tp = 256 * u // one tile = 256dp so map labels stay legible
         val x0 = floor(tx - w / 2 / tp).toInt(); val x1 = floor(tx + w / 2 / tp).toInt()
         val y0 = floor(ty - h / 2 / tp).toInt(); val y1 = floor(ty + h / 2 / tp).toInt()
-        val key = s.apiKey.trim()
+        val key = s.key(st.keyProvider).trim()
         val pool = Executors.newFixedThreadPool(6)
         val jobs = mutableListOf<Triple<Int, Int, Future<Bitmap?>>>()
         // Styles that need a key are left as the plain background until the user supplies one.
-        if (!(st.needsKey && key.isEmpty())) for (x in x0..x1) for (y in y0..y1) {
+        if (st.keyProvider == null || key.isNotEmpty()) for (x in x0..x1) for (y in y0..y1) {
             if (y < 0 || y >= n) continue
             val url = st.url.replace("{z}", "$z").replace("{x}", "${Math.floorMod(x, n.toInt())}")
                 .replace("{y}", "$y").replace("{key}", key)
@@ -138,12 +138,13 @@ object Overlay {
         p.color = (accent and 0xFFFFFF) or 0x44000000; cv.drawCircle(cx, cy, r * 2.6f, p)
         p.color = Color.WHITE; cv.drawCircle(cx, cy, r + 2 * u, p)
         p.color = accent; cv.drawCircle(cx, cy, r, p)
-        val needsKey = !s.earth && s.style.needsKey && s.apiKey.isBlank()
+        val provider = s.style.keyProvider
+        val needsKey = !s.earth && provider != null && s.key(provider).isBlank()
         if (cls < 2 && !needsKey) return
 
         val lines = mutableListOf<String>()
         if (needsKey) {
-            lines += "Add API key in settings"
+            lines += "Add ${s.style.keyProvider?.label ?: "an"} API key in settings"
         } else {
             if (f.name.isNotBlank()) lines += f.name
             if (cls >= 3) lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")

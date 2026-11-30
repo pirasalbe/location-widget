@@ -18,7 +18,7 @@ A resizable Material You home-screen widget that shows your current location, as
 - Map: Voyager (Google-like), Light, Dark, Dusk + Sand (duotone, "aesthetic"), Terrain, Satellite, plus MapTiler Streets / Outdoor / Watercolor (API key).
 - Earth: software-rendered orthographic globe from NASA GIBS imagery, atmosphere glow, zoom + angle sliders, real daily satellite cloud imagery (toggle).
 - Settings: only the controls for the selected mode are shown, every change updates a live preview, and quantity controls have a numeric field next to the slider (type a value or drag — both stay in sync).
-- API keys: styles that need one show an input plus instructions and a link to get a key. The key is stored locally.
+- API keys: CARTO and MapTiler styles show a key input with provider-specific instructions and a link to get a key. Each provider's key is stored locally and kept separate.
 - Size classes: 1x1 pin only, zoomed out; 2x2 + place name; 3x3 + coordinates; 4x4 + last-updated and style.
 - Battery: WorkManager (15 min to 6 h, default 1 h), network required, skipped when battery low, balanced-power location, aggressive disk caching of tiles/imagery, no polling on resize.
 - CI: `.github/workflows/build.yml` builds on every push/PR, uploads the APK as an artifact, and publishes a GitHub Release on `main`.
@@ -33,5 +33,5 @@ Local build (optional): Android Studio > Open the folder > Run.
 
 ## Notes
 
-- Map tiles come from CARTO, OpenTopoMap, Esri and MapTiler; check their usage terms before publishing the app. The MapTiler styles need a free API key, which you can paste directly in the app settings.
+- Map tiles come from CARTO, OpenTopoMap, Esri and MapTiler; check their usage terms before publishing the app. CARTO and MapTiler styles need a free API key, which you can paste directly in the app settings.
 - The APK is debug-signed. Add a release keystore as GitHub secrets if you want a signed release build.

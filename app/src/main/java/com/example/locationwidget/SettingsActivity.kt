@@ -51,7 +51,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private var earth = false
     private var style = MapStyle.VOYAGER
-    private var apiKey = ""
+    private var cartoKey = ""
+    private var maptilerKey = ""
+    private var syncingKey = false
     private var zoom = 1.6f
     private var tilt = 15f
     private var clouds = true
@@ -81,8 +83,9 @@ class SettingsActivity : AppCompatActivity() {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
         val s = Prefs.load(this)
-        earth = s.earth; style = s.style; apiKey = s.apiKey; zoom = s.zoom
+        earth = s.earth; style = s.style; zoom = s.zoom
         tilt = s.tilt; clouds = s.clouds; refreshMin = s.refreshMin
+        cartoKey = s.cartoKey; maptilerKey = s.maptilerKey
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -137,6 +140,8 @@ class SettingsActivity : AppCompatActivity() {
 
         mapSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         mapSection.addView(title("Map style"))
+        mapSection.addView(body("Some styles need a free API key. The key field appears below the list when you select one.")
+            .apply { setPadding(0, 0, 0, dp(4)) })
         styleGroup = RadioGroup(this)
         MapStyle.entries.forEach { st ->
             styleGroup.addView(MaterialRadioButton(this).apply {
@@ -150,14 +155,13 @@ class SettingsActivity : AppCompatActivity() {
         keySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keySection.addView(title("API key"))
         keyBox = TextInputLayout(this).apply {
-            hint = "MapTiler API key"
+            hint = "API key"
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
         }
         keyInput = TextInputEditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             imeOptions = EditorInfo.IME_ACTION_DONE
-            setText(apiKey)
         }
         keyBox.addView(keyInput)
         keySection.addView(keyBox)
@@ -200,9 +204,11 @@ class SettingsActivity : AppCompatActivity() {
                 val st = currentSettings()
                 Prefs.save(this@SettingsActivity, st)
                 Scheduler.schedule(this@SettingsActivity); Scheduler.renderNow(this@SettingsActivity, true)
-                val message = if (!st.earth && st.style.needsKey && st.apiKey.isBlank()) {
+                val provider = st.style.keyProvider
+                val missingKey = !st.earth && provider != null && st.key(provider).isBlank()
+                val message = if (missingKey) {
                     keyBox.error = "Required for this style"
-                    "Saved. Add an API key to load ${st.style.label}."
+                    "Saved. Add a ${provider!!.label} API key to load ${st.style.label}."
                 } else "Applied"
                 Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_SHORT).show()
             }
@@ -225,12 +231,18 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         keyInput.doAfterTextChanged {
-            apiKey = it?.toString() ?: ""
+            if (syncingKey) return@doAfterTextChanged
+            val value = it?.toString() ?: ""
+            when (style.keyProvider) {
+                KeyProvider.CARTO -> cartoKey = value
+                KeyProvider.MAPTILER -> maptilerKey = value
+                null -> {}
+            }
             keyBox.error = null
-            syncKeySection(); schedulePreview()
+            schedulePreview()
         }
         cloudsSwitch.setOnCheckedChangeListener { _, checked -> clouds = checked; schedulePreview() }
-        keyButton.setOnClickListener { openUrl(style.keyUrl) }
+        keyButton.setOnClickListener { openUrl(style.keyProvider?.keyUrl) }
 
         syncSections(); syncKeySection()
         updatePreviewLabel()
@@ -244,7 +256,15 @@ class SettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun currentSettings() = Settings(earth, style, zoom, tilt, clouds, refreshMin, apiKey.trim())
+    private fun currentSettings() = Settings(
+        earth, style, zoom, tilt, clouds, refreshMin, cartoKey.trim(), maptilerKey.trim(),
+    )
+
+    private fun keyFor(provider: KeyProvider?) = when (provider) {
+        KeyProvider.CARTO -> cartoKey
+        KeyProvider.MAPTILER -> maptilerKey
+        null -> ""
+    }
 
     private fun syncSections() {
         mapSection.visibility = if (earth) View.GONE else View.VISIBLE
@@ -252,12 +272,19 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun syncKeySection() {
-        val needed = style.needsKey
-        keySection.visibility = if (needed) View.VISIBLE else View.GONE
-        if (needed) {
-            keyInfo.text = "This style is hosted by MapTiler. Sign in (or create a free account) at MapTiler Cloud, " +
-                "open API keys, create a key, then paste it here. Without a key the map stays blank."
-            keyButton.text = "Open MapTiler API keys"
+        val provider = style.keyProvider
+        keySection.visibility = if (provider == null) View.GONE else View.VISIBLE
+        if (provider == null) return
+        keyBox.hint = provider.hint
+        keyInfo.text = provider.instructions
+        keyButton.text = provider.button
+        keyBox.error = null
+        val key = keyFor(provider)
+        if (keyInput.text?.toString() != key) {
+            syncingKey = true
+            keyInput.setText(key)
+            keyInput.setSelection(key.length)
+            syncingKey = false
         }
     }
 
@@ -278,7 +305,11 @@ class SettingsActivity : AppCompatActivity() {
             append(tilt.roundToInt())
             append("°")
             if (clouds) append(" · clouds")
-        } else "Map · ${style.label}"
+        } else {
+            val provider = style.keyProvider
+            val keyNeeded = provider != null && keyFor(provider).isBlank()
+            "Map · ${style.label}" + if (keyNeeded) " · key needed" else ""
+        }
     }
 
     private fun renderPreview() {

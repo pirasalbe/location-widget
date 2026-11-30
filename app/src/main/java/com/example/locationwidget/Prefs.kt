@@ -3,42 +3,86 @@ package com.example.locationwidget
 import android.content.Context
 
 private const val C = "https://a.basemaps.cartocdn.com"
-private const val MAPTILER_KEYS = "https://cloud.maptiler.com/account/keys/"
+
+enum class KeyProvider(
+    val label: String,
+    val hint: String,
+    val button: String,
+    val instructions: String,
+    val keyUrl: String,
+) {
+    CARTO(
+        "CARTO",
+        "CARTO API key",
+        "Request a free CARTO key",
+        "CARTO raster basemaps require a free API key. Request one at carto.com/basemaps/apikey " +
+            "(no account needed), then paste it here. Without a key CARTO tiles show an “API key required” watermark.",
+        "https://carto.com/basemaps/apikey/",
+    ),
+    MAPTILER(
+        "MapTiler",
+        "MapTiler API key",
+        "Open MapTiler API keys",
+        "This style is hosted by MapTiler. Sign in (or create a free account) at MapTiler Cloud, open API keys, " +
+            "create a key, then paste it here. Without a key the map stays blank.",
+        "https://cloud.maptiler.com/account/keys/",
+    ),
+}
 
 enum class MapStyle(
     val label: String,
     val url: String,
     val dark: Boolean,
     val duo: Pair<Int, Int>? = null,
-    val needsKey: Boolean = false,
-    val keyUrl: String? = null,
+    val keyProvider: KeyProvider? = null,
 ) {
-    VOYAGER("Voyager (Google Maps-like)", "$C/rastertiles/voyager/{z}/{x}/{y}@2x.png", false),
-    LIGHT("Light minimal", "$C/light_all/{z}/{x}/{y}@2x.png", false),
-    DARK("Dark", "$C/dark_all/{z}/{x}/{y}@2x.png", true),
-    DUSK("Dusk (duotone)", "$C/dark_all/{z}/{x}/{y}@2x.png", true, 0xFF14123A.toInt() to 0xFFFF9EC4.toInt()),
-    SAND("Sand (duotone)", "$C/light_all/{z}/{x}/{y}@2x.png", false, 0xFF5B4636.toInt() to 0xFFF7EEDD.toInt()),
+    VOYAGER(
+        "Voyager (Google Maps-like)", "$C/rastertiles/voyager/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.CARTO,
+    ),
+    LIGHT(
+        "Light minimal", "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.CARTO,
+    ),
+    DARK(
+        "Dark", "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
+        true, keyProvider = KeyProvider.CARTO,
+    ),
+    DUSK(
+        "Dusk (duotone)", "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
+        true, 0xFF14123A.toInt() to 0xFFFF9EC4.toInt(), keyProvider = KeyProvider.CARTO,
+    ),
+    SAND(
+        "Sand (duotone)", "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
+        false, 0xFF5B4636.toInt() to 0xFFF7EEDD.toInt(), keyProvider = KeyProvider.CARTO,
+    ),
     TOPO("Terrain", "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", false),
     SAT("Satellite", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", true),
     MAPTILER_STREETS(
         "MapTiler Streets (API key)", "https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}@2x.png?key={key}",
-        false, needsKey = true, keyUrl = MAPTILER_KEYS,
+        false, keyProvider = KeyProvider.MAPTILER,
     ),
     MAPTILER_OUTDOOR(
         "MapTiler Outdoor (API key)", "https://api.maptiler.com/maps/outdoor-v4/{z}/{x}/{y}@2x.png?key={key}",
-        false, needsKey = true, keyUrl = MAPTILER_KEYS,
+        false, keyProvider = KeyProvider.MAPTILER,
     ),
     MAPTILER_WATERCOLOR(
         "MapTiler Watercolor (API key)", "https://api.maptiler.com/maps/aquarelle-v4/{z}/{x}/{y}@2x.png?key={key}",
-        false, needsKey = true, keyUrl = MAPTILER_KEYS,
+        false, keyProvider = KeyProvider.MAPTILER,
     ),
 }
 
 data class Settings(
     val earth: Boolean, val style: MapStyle, val zoom: Float,
     val tilt: Float, val clouds: Boolean, val refreshMin: Int,
-    val apiKey: String = "",
-)
+    val cartoKey: String = "", val maptilerKey: String = "",
+) {
+    fun key(provider: KeyProvider?): String = when (provider) {
+        KeyProvider.CARTO -> cartoKey
+        KeyProvider.MAPTILER -> maptilerKey
+        null -> ""
+    }
+}
 
 object Prefs {
     const val REFRESH_MIN = 15
@@ -47,16 +91,20 @@ object Prefs {
     fun sp(c: Context) = c.getSharedPreferences("p", 0)
     fun load(c: Context): Settings {
         val p = sp(c)
+        // Older builds stored a single "apiKey" (used for MapTiler).
+        val legacyKey = p.getString("apiKey", "") ?: ""
         return Settings(
             p.getBoolean("earth", false),
             MapStyle.entries[p.getInt("style", 0).coerceIn(0, MapStyle.entries.size - 1)],
             p.getFloat("zoom", 1.6f).coerceIn(1f, 3f), p.getFloat("tilt", 15f).coerceIn(0f, 50f),
             p.getBoolean("clouds", true), p.getInt("refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
-            p.getString("apiKey", "") ?: "",
+            p.getString("cartoKey", "") ?: "",
+            p.getString("maptilerKey", legacyKey) ?: "",
         )
     }
     fun save(c: Context, s: Settings) = sp(c).edit()
         .putBoolean("earth", s.earth).putInt("style", s.style.ordinal).putFloat("zoom", s.zoom)
         .putFloat("tilt", s.tilt).putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
-        .putString("apiKey", s.apiKey).apply()
+        .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
+        .remove("apiKey").apply()
 }
