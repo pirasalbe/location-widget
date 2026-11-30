@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Location Widget</string>
+    <string name="widget_desc">Shows your current location on a map or the Earth</string>
+</resources>
