@@ -31,7 +31,60 @@ On your phone: install the APK (allow "install unknown apps"), open the app, tap
 
 Local build (optional): Android Studio > Open the folder > Run.
 
+## API keys
+
+CARTO's raster basemaps now require a key (since 25 September 2026), and the MapTiler styles need one too. Keys are entered in the app settings, stored only on the device, and never committed to the repo.
+
+| Provider | Get a key | Notes |
+| --- | --- | --- |
+| CARTO | <https://carto.com/basemaps/apikey/> | Free tier; used as `?key=…` on CARTO basemap URLs. |
+| MapTiler | <https://cloud.maptiler.com/account/keys/> | Free tier. Guide: <https://docs.maptiler.com/guides/developer/credentials/api-key/> |
+
+Select a style that needs a key, paste the key into the **API key** field, then tap **Apply**. The preview shows `key needed` until a key is present.
+
+## Versioning
+
+The version is `1.0.<patch>`, where the major/minor parts are hard-coded in `app/build.gradle.kts` and the patch is filled automatically:
+
+- In CI: `GITHUB_RUN_NUMBER` (so every run gets a higher version).
+- Locally: `0`, or pass `-PbuildNumber=<n>` to Gradle.
+
+`versionCode` is derived as `major * 10_000_000 + minor * 100_000 + patch`, and both values are embedded in the APK. The current version is shown at the bottom of the app's settings screen.
+
+## Signing releases (optional)
+
+GitHub Actions does **not** sign with a stable key by default. Debug APKs built on ephemeral runners use a throwaway debug keystore, so a new build can fail to install over an older one (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). To ship updates that install cleanly, add your own release keystore.
+
+1. Create a keystore (keep it and its passwords backed up — losing it means you can no longer update installed apps):
+
+   ```sh
+   keytool -genkeypair -v -keystore release.jks -alias location-widget \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. Base64-encode it:
+
+   ```sh
+   # Linux
+   base64 -w0 release.jks > release.jks.b64
+   # macOS
+   base64 -i release.jks -o release.jks.b64
+   ```
+
+3. In the GitHub repo, open **Settings → Secrets and variables → Actions** and add these repository secrets (see the [GitHub secrets guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)):
+
+   | Secret | Value |
+   | --- | --- |
+   | `SIGNING_KEY_BASE64` | Contents of `release.jks.b64` |
+   | `SIGNING_STORE_PASSWORD` | Keystore password |
+   | `SIGNING_KEY_ALIAS` | Key alias (`location-widget` above) |
+   | `SIGNING_KEY_PASSWORD` | Key password |
+
+4. The workflow checks for all four secrets on every run. If they are present it builds and publishes a signed `assembleRelease` APK; otherwise it falls back to `assembleDebug`. No workflow changes are needed after adding the secrets.
+
+For local release builds, set `SIGNING_KEY_FILE` (path to the `.jks`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` in the environment, then run `gradle assembleRelease`. Set either all four or none — Gradle rejects a partial configuration. See the [Android app-signing guide](https://developer.android.com/studio/publish/app-signing) for background.
+
 ## Notes
 
-- Map tiles come from CARTO, OpenTopoMap, Esri and MapTiler; check their usage terms before publishing the app. CARTO and MapTiler styles need a free API key, which you can paste directly in the app settings.
-- The APK is debug-signed. Add a release keystore as GitHub secrets if you want a signed release build.
+- Map tiles come from CARTO, OpenTopoMap, Esri and MapTiler; check their usage terms before publishing the app.
+- Keystores and their passwords are gitignored (`*.jks`, `*.keystore`, `*.b64`, `keystore.properties`). Never commit them.

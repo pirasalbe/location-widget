@@ -214,6 +214,13 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         root.addView(apply, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        root.addView(TextView(this).apply {
+            text = "Version ${appVersion()}"
+            setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
+            alpha = 0.6f
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(24), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
 
@@ -337,6 +344,13 @@ class SettingsActivity : AppCompatActivity() {
         val name = p.getString("name", "") ?: ""
         return if (lat != null && lon != null) Fix(lat, lon, name, p.getLong("t", 0))
         else Fix(48.8566, 2.3522, "Sample location", System.currentTimeMillis())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (_: Exception) {
+        "?"
     }
 
     private fun openUrl(url: String?) {
