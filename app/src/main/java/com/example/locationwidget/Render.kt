@@ -45,11 +45,14 @@ object MapTiles {
         val tp = 256 * u // one tile = 256dp so map labels stay legible
         val x0 = floor(tx - w / 2 / tp).toInt(); val x1 = floor(tx + w / 2 / tp).toInt()
         val y0 = floor(ty - h / 2 / tp).toInt(); val y1 = floor(ty + h / 2 / tp).toInt()
+        val key = s.apiKey.trim()
         val pool = Executors.newFixedThreadPool(6)
         val jobs = mutableListOf<Triple<Int, Int, Future<Bitmap?>>>()
-        for (x in x0..x1) for (y in y0..y1) {
+        // Styles that need a key are left as the plain background until the user supplies one.
+        if (!(st.needsKey && key.isEmpty())) for (x in x0..x1) for (y in y0..y1) {
             if (y < 0 || y >= n) continue
-            val url = st.url.replace("{z}", "$z").replace("{x}", "${Math.floorMod(x, n.toInt())}").replace("{y}", "$y")
+            val url = st.url.replace("{z}", "$z").replace("{x}", "${Math.floorMod(x, n.toInt())}")
+                .replace("{y}", "$y").replace("{key}", key)
             jobs += Triple(x, y, pool.submit(Callable<Bitmap?> {
                 Net.get(c, url, 7L * 24 * 3600 * 1000)?.let { BitmapFactory.decodeFile(it.path) }
             }))
@@ -135,13 +138,18 @@ object Overlay {
         p.color = (accent and 0xFFFFFF) or 0x44000000; cv.drawCircle(cx, cy, r * 2.6f, p)
         p.color = Color.WHITE; cv.drawCircle(cx, cy, r + 2 * u, p)
         p.color = accent; cv.drawCircle(cx, cy, r, p)
-        if (cls < 2) return
+        val needsKey = !s.earth && s.style.needsKey && s.apiKey.isBlank()
+        if (cls < 2 && !needsKey) return
 
         val lines = mutableListOf<String>()
-        if (f.name.isNotBlank()) lines += f.name
-        if (cls >= 3) lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")
-        if (cls >= 4) lines += "Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)) +
-            " · " + (if (s.earth) "Earth" else s.style.label)
+        if (needsKey) {
+            lines += "Add API key in settings"
+        } else {
+            if (f.name.isNotBlank()) lines += f.name
+            if (cls >= 3) lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")
+            if (cls >= 4) lines += "Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)) +
+                " · " + (if (s.earth) "Earth" else s.style.label)
+        }
         if (lines.isEmpty()) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
         fun style(i: Int) { tp.textSize = (if (i == 0) 14f else 11f) * u; tp.isFakeBoldText = i == 0 }
