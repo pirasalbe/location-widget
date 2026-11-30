@@ -1,4 +1,4 @@
-package com.example.locationwidget
+package com.pirasalbe.locationwidget
 
 import android.Manifest
 import android.app.PendingIntent
@@ -20,7 +20,7 @@ import com.google.android.gms.tasks.Tasks
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-const val ACTION_WIDGET_TAP = "com.example.locationwidget.WIDGET_TAP"
+const val ACTION_WIDGET_TAP = "com.pirasalbe.locationwidget.WIDGET_TAP"
 private const val DOUBLE_TAP_MS = 400L
 
 data class Fix(val lat: Double, val lon: Double, val name: String, val time: Long)

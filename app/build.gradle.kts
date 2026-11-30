@@ -30,10 +30,10 @@ require(signingValues.none { !it.isNullOrBlank() } || hasSigning) {
 }
 
 android {
-    namespace = "com.example.locationwidget"
+    namespace = "com.pirasalbe.locationwidget"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.example.locationwidget"
+        applicationId = "com.pirasalbe.locationwidget"
         minSdk = 26; targetSdk = 34
         versionCode = appMajor * 10_000_000 + appMinor * 100_000 + appPatch
         versionName = "$appMajor.$appMinor.$appPatch"

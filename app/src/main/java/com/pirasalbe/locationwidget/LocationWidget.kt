@@ -1,4 +1,4 @@
-package com.example.locationwidget
+package com.pirasalbe.locationwidget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider

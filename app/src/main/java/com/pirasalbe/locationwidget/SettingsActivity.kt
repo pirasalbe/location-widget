@@ -1,4 +1,4 @@
-package com.example.locationwidget
+package com.pirasalbe.locationwidget
 
 import android.Manifest
 import android.annotation.SuppressLint
