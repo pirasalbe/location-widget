@@ -13,6 +13,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioGroup
@@ -22,6 +23,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.R as M
 import com.google.android.material.button.MaterialButton
@@ -121,7 +123,7 @@ class SettingsActivity : AppCompatActivity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Widget preview"
         }
-        previewCard.addView(previewImg, LinearLayout.LayoutParams(-1, -1))
+        previewCard.addView(previewImg, FrameLayout.LayoutParams(-1, -1))
         previewPane.addView(previewCard, LinearLayout.LayoutParams(-1, 0, 1f))
         val hasLocation = Prefs.sp(this).getString("lat", null) != null
         previewPane.addView(body(if (hasLocation) "Preview uses your last known location."
@@ -294,6 +296,7 @@ class SettingsActivity : AppCompatActivity() {
 
         syncSections(); syncKeySection()
         updatePreviewLabel()
+        previewImg.doOnLayout { schedulePreview() }
         previewImg.post { schedulePreview() }
     }
 

@@ -97,3 +97,11 @@ For local release builds, set `SIGNING_KEY_FILE` (path to the `.jks`), `SIGNING_
 
 - Map tiles come from CARTO, OpenTopoMap, Esri and MapTiler; check their usage terms before publishing the app.
 - Keystores and their passwords are gitignored (`keys/`, `*.jks`, `*.keystore`, `*.b64`, `keystore.properties`). Never commit them.
+
+## License
+
+Copyright (C) 2026 pirasalbe.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version**. (`GPL-3.0-or-later`.)
+
+This program is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without even the implied warranty of **MERCHANTABILITY** or **FITNESS FOR A PARTICULAR PURPOSE**. See the `LICENSE` file for details.
